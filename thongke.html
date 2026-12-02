@@ -105,7 +105,7 @@ input,select{border:1px solid #cfd7e3;border-radius:9px;padding:8px 11px;font:in
 
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
-import { getFirestore, collection, getDocs, query, orderBy } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+import { getFirestore, collection, getDocs } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 
 const firebaseConfig={apiKey:'AIzaSyARxTkkrYrPIwg_FRKmBOrN4Athya8dc8w',authDomain:'the-cognitive-frontier-survey.firebaseapp.com',projectId:'the-cognitive-frontier-survey',storageBucket:'the-cognitive-frontier-survey.firebasestorage.app',messagingSenderId:'108830162302',appId:'1:108830162302:web:0f34452cb48c2e346dc72f',measurementId:'G-Q7PQCZBJTE'};
 const app = initializeApp(firebaseConfig);
@@ -127,19 +127,28 @@ function esc(s) {
   return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 }
 
+function toMillis(ts) {
+  if (!ts) return 0;
+  if (typeof ts.toMillis === 'function') return ts.toMillis();
+  if (ts.seconds) return ts.seconds * 1000;
+  const parsed = Date.parse(ts);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
 function formatDate(ts) {
-  if (!ts) return '—';
-  const d = ts.toDate ? ts.toDate() : new Date(ts);
-  return d.toLocaleString('vi-VN', { hour12: false });
+  const ms = toMillis(ts);
+  if (!ms) return '—';
+  return new Date(ms).toLocaleString('vi-VN', { hour12: false });
 }
 
 async function loadData() {
   const syncEl = document.getElementById('lastSync');
   syncEl.textContent = 'Đang đồng bộ dữ liệu...';
   try {
-    const q = query(collection(db, 'survey_responses'), orderBy('createdAt', 'desc'));
-    const snap = await getDocs(q);
-    allRows = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    const snap = await getDocs(collection(db, 'survey_responses'));
+    allRows = snap.docs
+      .map(doc => ({ id: doc.id, ...doc.data() }))
+      .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
     updateClassFilter();
     renderStats();
     renderTable();
@@ -147,7 +156,7 @@ async function loadData() {
   } catch (err) {
     console.error(err);
     syncEl.textContent = 'Lỗi đọc dữ liệu! Hãy kiểm tra Firestore Rules cho phép quyền read.';
-    document.getElementById('tableBody').innerHTML = `<tr><td colspan="7" class="empty">Không thể tải dữ liệu từ Firestore (${esc(err.message)}). Vui lòng bật quyền <b>allow read: if true;</b> trong Firestore Rules.</td></tr>`;
+    document.getElementById('tableBody').innerHTML = `<tr><td colspan="7" class="empty">Không thể tải dữ liệu từ Firestore (${esc(err.message)}). Vui lòng kiểm tra Firestore Rules trên project <b>the-cognitive-frontier-survey</b>.</td></tr>`;
   }
 }
 
@@ -258,7 +267,8 @@ function exportCSV() {
     ].map(v => `"${String(v).replace(/"/g, '""')}"`);
     csvRows.push(vals.join(','));
   });
-  const blob = new Blob(['\uFEFF' + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const blob = new Blob(['﻿' + csvRows.join('
+')], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'ket-qua-khao-sat-cognitive-frontier.csv';
